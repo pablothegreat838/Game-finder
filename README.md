@@ -39,7 +39,7 @@ This project uses a static Next.js export (`out/`) and Pages Functions in `funct
 4. In Pages project settings, add the secret `WALMART_API_KEY` for production and preview if you have a compatible data provider. Leave it unset to use mock products. Use separate preview bindings if you want previews isolated from production data.
 5. In **Settings → Builds & deployments → Build configuration**, set **Build command** to `npm run build` and **Build output directory** to `out`. The output directory is also declared in `wrangler.toml`.
 
-The checked-in `wrangler.toml` defines Pages Functions bindings and is the configuration source of truth. `npm run pages:deploy` builds and uploads the Pages site directly with Wrangler.
+The checked-in `wrangler.toml` configures the Pages build and runtime compatibility settings. Resource bindings are managed in the Cloudflare Pages dashboard and are not checked into this repository with placeholder IDs. `npm run pages:deploy` builds and uploads the Pages site directly with Wrangler.
 
 If a deployment log says `No build command specified. Skipping build step.` followed by `Output directory "out" not found`, the Pages project's dashboard build command is blank. Set it to `npm run build` and retry; this is a Pages project setting, not a field supported by `wrangler.toml`.
 
