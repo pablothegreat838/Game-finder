@@ -12,7 +12,7 @@ import {
 import { WalmartApiCatalogProvider } from "../../src/lib/walmart-api-provider";
 
 interface Env {
-  DEALS_CACHE: KVNamespace;
+  DEALS_CACHE?: KVNamespace;
   WALMART_API_BASE_URL?: string;
   WALMART_API_KEY?: string;
 }
@@ -61,8 +61,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   try {
     const cacheKey = `deals:${zipCode}`;
-    const cachedProducts =
-      await env.DEALS_CACHE.get<GamingDeal[]>(cacheKey, "json");
+    const cachedProducts = env.DEALS_CACHE
+      ? await env.DEALS_CACHE.get<GamingDeal[]>(cacheKey, "json")
+      : null;
     let products: GamingDeal[];
     let cached = false;
 
@@ -71,9 +72,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       cached = true;
     } else {
       products = await getCatalogProvider(env).search(zipCode);
-      await env.DEALS_CACHE.put(cacheKey, JSON.stringify(products), {
-        expirationTtl: CACHE_TTL_SECONDS,
-      });
+      if (env.DEALS_CACHE) {
+        await env.DEALS_CACHE.put(cacheKey, JSON.stringify(products), {
+          expirationTtl: CACHE_TTL_SECONDS,
+        });
+      }
     }
 
     const filteredProducts: GamingDeal[] = categories.length

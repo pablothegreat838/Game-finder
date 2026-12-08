@@ -9,13 +9,17 @@ Install dependencies, create local bindings, then run Pages locally:
 ```bash
 npm install
 npx wrangler kv namespace create DEALS_CACHE
-npx wrangler kv namespace create DEALS_CACHE_PREVIEW
 npx wrangler d1 create lowkey-loot-reports
 npx wrangler r2 bucket create lowkey-loot-find-photos
-npx wrangler r2 bucket create lowkey-loot-find-photos-preview
 ```
 
-Replace the placeholder production and preview KV IDs and D1 ID in `wrangler.toml` with the IDs returned by Wrangler. Create the preview R2 bucket as well. Create a local secret file and apply the D1 schema:
+Add the returned resources in the Cloudflare Pages dashboard under **Settings → Bindings**:
+
+- `DEALS_CACHE`: KV namespace
+- `FINDS_DB`: D1 database
+- `FIND_PHOTOS`: R2 bucket
+
+Create a local secret file and apply the D1 schema:
 
 ```bash
 cp .dev.vars.example .dev.vars
@@ -30,12 +34,14 @@ Open the local URL Wrangler prints. `npm run dev` alone serves Next.js but does 
 This project uses a static Next.js export (`out/`) and Pages Functions in `functions/api/`, so the UI and API deploy together to one Pages project.
 
 1. Create the KV namespace, D1 database, and R2 bucket using the commands above.
-2. Replace the placeholder IDs and bucket names in `wrangler.toml`.
+2. Add `DEALS_CACHE`, `FINDS_DB`, and `FIND_PHOTOS` bindings in Pages project settings.
 3. Apply the D1 migration with `npm run db:migrate:remote`.
 4. In Pages project settings, add the secret `WALMART_API_KEY` for production and preview if you have a compatible data provider. Leave it unset to use mock products. Use separate preview bindings if you want previews isolated from production data.
-5. Connect the repository to Cloudflare Pages with build command `npm run build` and output directory `out`.
+5. In **Settings → Builds & deployments → Build configuration**, set **Build command** to `npm run build` and **Build output directory** to `out`. The output directory is also declared in `wrangler.toml`.
 
 The checked-in `wrangler.toml` defines Pages Functions bindings and is the configuration source of truth. `npm run pages:deploy` builds and uploads the Pages site directly with Wrangler.
+
+If a deployment log says `No build command specified. Skipping build step.` followed by `Output directory "out" not found`, the Pages project's dashboard build command is blank. Set it to `npm run build` and retry; this is a Pages project setting, not a field supported by `wrangler.toml`.
 
 ## Features
 

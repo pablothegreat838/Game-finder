@@ -3,8 +3,8 @@
 import type { RecentFind } from "../../src/lib/types";
 
 interface Env {
-  FINDS_DB: D1Database;
-  FIND_PHOTOS: R2Bucket;
+  FINDS_DB?: D1Database;
+  FIND_PHOTOS?: R2Bucket;
 }
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
@@ -30,6 +30,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
   }
   const limit = Math.min(requestedLimit, 20);
 
+  if (!env.FINDS_DB) {
+    return jsonResponse(
+      { error: "Recent find storage is not configured for this Pages deployment.", reports: [] },
+      503,
+    );
+  }
+
   try {
     const result = await env.FINDS_DB.prepare(
       `SELECT id, name, price, upc, store, submitted_at AS submittedAt
@@ -51,6 +58,13 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
 };
 
 export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
+  if (!env.FINDS_DB) {
+    return jsonResponse(
+      { error: "Report storage is not configured for this Pages deployment." },
+      503,
+    );
+  }
+
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -124,6 +138,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   try {
     if (image && photoKey) {
+      if (!env.FIND_PHOTOS) {
+        return jsonResponse(
+          { error: "Photo storage is not configured for this Pages deployment." },
+          503,
+        );
+      }
       await env.FIND_PHOTOS.put(photoKey, await image.arrayBuffer(), {
         httpMetadata: { contentType: image.type },
       });
@@ -152,7 +172,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   } catch (error) {
     if (photoKey) {
       try {
-        await env.FIND_PHOTOS.delete(photoKey);
+        await env.FIND_PHOTOS?.delete(photoKey);
       } catch (cleanupError) {
         console.error("Could not clean up an unlinked find photo.", cleanupError);
       }
