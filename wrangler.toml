@@ -1,0 +1,24 @@
+"$schema" = "./node_modules/wrangler/config-schema.json"
+name = "lowkey-loot"
+pages_build_output_dir = "./out"
+compatibility_date = "2026-12-08"
+compatibility_flags = ["nodejs_compat"]
+
+[[kv_namespaces]]
+binding = "DEALS_CACHE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+preview_id = "REPLACE_WITH_KV_PREVIEW_NAMESPACE_ID"
+
+[[d1_databases]]
+binding = "FINDS_DB"
+database_name = "lowkey-loot-reports"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "FIND_PHOTOS"
+bucket_name = "lowkey-loot-find-photos"
+preview_bucket_name = "lowkey-loot-find-photos-preview"
+
+[vars]
+WALMART_API_BASE_URL = "https://api.your-provider.example/v1/"

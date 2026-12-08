@@ -4,9 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:pages": "next build && wrangler pages dev out",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "pages:deploy": "npm run build && wrangler pages deploy out --project-name=lowkey-loot",
+    "db:migrate:local": "wrangler d1 migrations apply lowkey-loot-reports --local",
+    "db:migrate:remote": "wrangler d1 migrations apply lowkey-loot-reports --remote"
   },
   "dependencies": {
     "next": "16.5.1",
@@ -14,6 +17,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -21,6 +25,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "wrangler": "^4.171.1"
   }
 }

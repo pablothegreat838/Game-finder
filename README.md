@@ -1,44 +1,64 @@
 # Lowkey Loot
 
-A mobile-friendly Next.js demo for finding low-price gaming gear at Walmart by ZIP code. The included catalog and nearby-store availability are mock data—not live Walmart inventory.
+A mobile-friendly Next.js static frontend with Cloudflare Pages Functions for finding gaming deals by ZIP and sharing anonymous in-store finds. The built-in catalog and store availability are mock data—not live Walmart inventory.
 
-## Run locally
+## Local development
+
+Install dependencies, create local bindings, then run Pages locally:
 
 ```bash
 npm install
-npm run dev
+npx wrangler kv namespace create DEALS_CACHE
+npx wrangler kv namespace create DEALS_CACHE_PREVIEW
+npx wrangler d1 create lowkey-loot-reports
+npx wrangler r2 bucket create lowkey-loot-find-photos
+npx wrangler r2 bucket create lowkey-loot-find-photos-preview
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The home page starts with results for ZIP code `10001`. Without an API key, searching any valid 5-digit ZIP uses the mock catalog with a ZIP-specific nearby-store label.
+Replace the placeholder production and preview KV IDs and D1 ID in `wrangler.toml` with the IDs returned by Wrangler. Create the preview R2 bucket as well. Create a local secret file and apply the D1 schema:
+
+```bash
+cp .dev.vars.example .dev.vars
+npm run db:migrate:local
+npm run dev:pages
+```
+
+Open the local URL Wrangler prints. `npm run dev` alone serves Next.js but does not run the Pages Functions; use `npm run dev:pages` to test search and reports end-to-end.
+
+## Deploy to Cloudflare Pages
+
+This project uses a static Next.js export (`out/`) and Pages Functions in `functions/api/`, so the UI and API deploy together to one Pages project.
+
+1. Create the KV namespace, D1 database, and R2 bucket using the commands above.
+2. Replace the placeholder IDs and bucket names in `wrangler.toml`.
+3. Apply the D1 migration with `npm run db:migrate:remote`.
+4. In Pages project settings, add the secret `WALMART_API_KEY` for production and preview if you have a compatible data provider. Leave it unset to use mock products. Use separate preview bindings if you want previews isolated from production data.
+5. Connect the repository to Cloudflare Pages with build command `npm run build` and output directory `out`.
+
+The checked-in `wrangler.toml` defines Pages Functions bindings and is the configuration source of truth. `npm run pages:deploy` builds and uploads the Pages site directly with Wrangler.
 
 ## Features
 
-- Search by 5-digit ZIP code, with category filters for Games, Controllers, Headsets, and Accessories.
-- Product cards show an illustrative photo, price, previous price, UPC, category, nearby demo availability, and a Walmart search link.
-- Items priced from $0.50–$5.00 are included, as are items marked clearance.
-- Anonymous “Report a find” submissions accept a product name, price, UPC, store, and optional image (up to 3 MB).
-- Search results are cached in server memory by ZIP for five minutes.
-- A configured API key selects the external provider; provider errors are shown rather than silently replaced with mock data.
-- Loading, empty, and validation/error states are included.
+- Search by 5-digit ZIP code and filter by Games, Controllers, Headsets, or Accessories without a page reload.
+- Product cards show illustrative photos, prices, previous prices, UPCs, and nearby mock availability.
+- Deals from $0.50–$5.00 or explicitly marked clearance are included.
+- “Report a find” opens a validated modal for product name, price, UPC, store, and optional photo (up to 3 MB).
+- Recent reports are stored in D1 and shown on the homepage. Optional photos are stored in R2.
+- Search results are cached by ZIP in Workers KV for 45 minutes.
 
 ## Data layer
 
-- `src/lib/types.ts` defines the product and API response shapes.
+- `src/lib/types.ts` contains shared product and response types.
 - `src/lib/mock-products.ts` contains 12 gaming-related sample deals and mock store availability.
-- `src/lib/catalog-provider.ts` defines the provider interface and provider error type.
-- `src/lib/walmart-api-provider.ts` calls a configured external catalog endpoint, validates its response, and filters for eligible prices or clearance items. No direct retailer scraping is used.
-- `src/lib/search-service.ts` selects the API provider when `WALMART_API_KEY` is set; otherwise it uses the mock provider. It wraps either provider in the same five-minute ZIP cache.
-- `src/app/api/deals/route.ts` serves ZIP searches. `src/app/api/reports/route.ts` validates and accepts anonymous find reports.
-- `src/lib/report-service.ts` keeps reports in process memory for this first version. Reports and uploaded photos are temporary and reset when the server restarts.
+- `src/lib/catalog-provider.ts` defines the catalog adapter interface.
+- `src/lib/walmart-api-provider.ts` calls a configured external catalog endpoint, validates its response, and filters eligible items. No direct retailer scraping is used.
+- `functions/api/deals.ts` validates ZIP/category input, selects the API or mock provider, and caches unfiltered ZIP results in KV.
+- `functions/api/reports.ts` validates submissions, stores report data in D1 and optional photos in R2, and serves the latest reports.
+- `migrations/0001_create_find_reports.sql` creates the D1 report table.
 
 ## External catalog configuration
 
-Copy `.env.example` to `.env.local` and set:
-
-```env
-WALMART_API_BASE_URL=https://your-provider.example/v1/
-WALMART_API_KEY=your-api-key
-```
+Set `WALMART_API_BASE_URL` in `wrangler.toml` and add `WALMART_API_KEY` as a Cloudflare Pages Function secret. Keep the key server-side; never use a `NEXT_PUBLIC_` prefix.
 
 The adapter sends `GET {WALMART_API_BASE_URL}/search?zip=10001` with `Authorization: Bearer <key>`. The provider must return JSON in this normalized shape:
 
@@ -68,6 +88,8 @@ The adapter sends `GET {WALMART_API_BASE_URL}/search?zip=10001` with `Authorizat
 }
 ```
 
-`category` must be `Games`, `Controllers`, `Headsets`, or `Accessories`; `status` must be `In stock`, `Limited stock`, or `Out of stock`. `wasPrice`, `isClearance`, and `availability` are optional. Adapt the provider's response to this contract in `walmart-api-provider.ts`. Keep the API key server-side; do not prefix it with `NEXT_PUBLIC_`.
+`category` must be `Games`, `Controllers`, `Headsets`, or `Accessories`; `status` must be `In stock`, `Limited stock`, or `Out of stock`. `wasPrice`, `isClearance`, and `availability` are optional. Adapt provider-specific results in `src/lib/walmart-api-provider.ts`.
 
-For production, use a licensed/authorized data provider and persistent storage, then verify price and store availability before presenting them as current.
+## Cloudflare notes
+
+Cloudflare Pages supports this Next.js frontend as a static export; the dynamic API functionality runs in Pages Functions. KV, D1, and R2 bindings must be created and configured before local preview or deployment. Local KV/D1 state is separate from production data. For details, see the [Cloudflare static Next.js guide](https://developers.cloudflare.com/pages/framework-guides/nextjs/deploy-a-static-nextjs-site/) and [Pages Functions bindings guide](https://developers.cloudflare.com/pages/functions/bindings/).

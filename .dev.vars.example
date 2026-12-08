@@ -1,0 +1,2 @@
+# Copy to .dev.vars and add credentials. Leave unset to use mock products.
+# WALMART_API_KEY=

@@ -44,4 +44,14 @@ export type DealsResponse = {
 
 export type ReportResponse = {
   message: string;
+  report: RecentFind;
+};
+
+export type RecentFind = {
+  id: string;
+  name: string;
+  price: number;
+  upc: string;
+  store: string;
+  submittedAt: string;
 };

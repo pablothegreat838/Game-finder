@@ -68,7 +68,7 @@ export function DealCard({ deal }: DealCardProps) {
           target="_blank"
           rel="noreferrer"
         >
-          View at Walmart <span aria-hidden="true">↗</span>
+          View on Walmart <span aria-hidden="true">↗</span>
         </a>
       </div>
     </article>
