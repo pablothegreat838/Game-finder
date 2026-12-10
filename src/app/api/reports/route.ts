@@ -1,11 +1,14 @@
 /// <reference types="@cloudflare/workers-types" />
 
-import type { RecentFind } from "../../src/lib/types";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import type { RecentFind } from "@/lib/types";
 
-interface Env {
+export const runtime = "nodejs";
+
+type CloudflareEnv = {
   FINDS_DB?: D1Database;
   FIND_PHOTOS?: R2Bucket;
-}
+};
 
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = new Set([
@@ -22,7 +25,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
+export async function GET(request: Request) {
   const limitValue = new URL(request.url).searchParams.get("limit");
   const requestedLimit = limitValue ? Number(limitValue) : 6;
   if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
@@ -30,15 +33,17 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
   }
   const limit = Math.min(requestedLimit, 20);
 
-  if (!env.FINDS_DB) {
+  const { env } = await getCloudflareContext({ async: true });
+  const database = (env as CloudflareEnv).FINDS_DB;
+  if (!database) {
     return jsonResponse(
-      { error: "Recent find storage is not configured for this Pages deployment.", reports: [] },
+      { error: "Recent find storage is not configured for this Cloudflare deployment.", reports: [] },
       503,
     );
   }
 
   try {
-    const result = await env.FINDS_DB.prepare(
+    const result = await database.prepare(
       `SELECT id, name, price, upc, store, submitted_at AS submittedAt
        FROM find_reports
        ORDER BY submitted_at DESC
@@ -55,12 +60,14 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
       500,
     );
   }
-};
+}
 
-export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
-  if (!env.FINDS_DB) {
+export async function POST(request: Request) {
+  const { env } = await getCloudflareContext({ async: true });
+  const cloudflareEnv = env as CloudflareEnv;
+  if (!cloudflareEnv.FINDS_DB) {
     return jsonResponse(
-      { error: "Report storage is not configured for this Pages deployment." },
+      { error: "Report storage is not configured for this Cloudflare deployment." },
       503,
     );
   }
@@ -138,18 +145,18 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   try {
     if (image && photoKey) {
-      if (!env.FIND_PHOTOS) {
+      if (!cloudflareEnv.FIND_PHOTOS) {
         return jsonResponse(
-          { error: "Photo storage is not configured for this Pages deployment." },
+          { error: "Photo storage is not configured for this Cloudflare deployment." },
           503,
         );
       }
-      await env.FIND_PHOTOS.put(photoKey, await image.arrayBuffer(), {
+      await cloudflareEnv.FIND_PHOTOS.put(photoKey, await image.arrayBuffer(), {
         httpMetadata: { contentType: image.type },
       });
     }
 
-    await env.FINDS_DB.prepare(
+    await cloudflareEnv.FINDS_DB.prepare(
       `INSERT INTO find_reports
         (id, name, price, upc, store, photo_key, submitted_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -172,7 +179,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   } catch (error) {
     if (photoKey) {
       try {
-        await env.FIND_PHOTOS?.delete(photoKey);
+        await cloudflareEnv.FIND_PHOTOS?.delete(photoKey);
       } catch (cleanupError) {
         console.error("Could not clean up an unlinked find photo.", cleanupError);
       }
@@ -183,4 +190,4 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
       500,
     );
   }
-};
+}

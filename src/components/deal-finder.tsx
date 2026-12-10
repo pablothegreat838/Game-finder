@@ -551,7 +551,7 @@ export function DealFinder({
             {!isSubmittingReport && <span aria-hidden="true">→</span>}
           </button>
           <p className="privacy-note">
-            Anonymous submissions are saved locally for this demo.
+            Anonymous submissions are stored in Cloudflare D1 and optional photos in R2.
           </p>
         </form>
       </dialog>

@@ -4,10 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "dev:pages": "next build && wrangler pages dev out",
+    "preview": "npm run build:cloudflare && opennextjs-cloudflare preview",
     "build": "next build",
+    "build:cloudflare": "opennextjs-cloudflare build",
+    "deploy": "npm run build:cloudflare && opennextjs-cloudflare deploy",
     "lint": "eslint",
-    "pages:deploy": "npm run build && wrangler pages deploy out --project-name=lowkey-loot",
     "db:migrate:local": "wrangler d1 migrations apply lowkey-loot-reports --local",
     "db:migrate:remote": "wrangler d1 migrations apply lowkey-loot-reports --remote"
   },
@@ -18,6 +19,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261207.1",
+    "@opennextjs/cloudflare": "^1.20.20",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",

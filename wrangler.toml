@@ -1,8 +1,32 @@
 "$schema" = "./node_modules/wrangler/config-schema.json"
 name = "lowkey-loot"
-pages_build_output_dir = "./out"
+main = ".open-next/worker.js"
 compatibility_date = "2026-12-08"
-compatibility_flags = ["nodejs_compat"]
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+
+[assets]
+directory = ".open-next/assets"
+binding = "ASSETS"
+
+[[services]]
+binding = "WORKER_SELF_REFERENCE"
+service = "lowkey-loot"
+
+[[d1_databases]]
+binding = "FINDS_DB"
+database_name = "lowkey-loot-reports"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "NEXT_INC_CACHE_R2_BUCKET"
+bucket_name = "lowkey-loot-opennext-cache"
+
+[[r2_buckets]]
+binding = "FIND_PHOTOS"
+bucket_name = "lowkey-loot-find-photos"
+
+[images]
+binding = "IMAGES"
 
 [vars]
 WALMART_API_BASE_URL = "https://api.your-provider.example/v1/"

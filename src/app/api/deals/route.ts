@@ -1,21 +1,18 @@
 /// <reference types="@cloudflare/workers-types" />
 
-import {
-  CatalogProviderError,
-  type CatalogProvider,
-} from "../../src/lib/catalog-provider";
-import { getMockProducts } from "../../src/lib/mock-products";
-import {
-  isProductCategory,
-  type GamingDeal,
-} from "../../src/lib/types";
-import { WalmartApiCatalogProvider } from "../../src/lib/walmart-api-provider";
+import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { CatalogProviderError, type CatalogProvider } from "@/lib/catalog-provider";
+import { getMockProducts } from "@/lib/mock-products";
+import { isProductCategory, type GamingDeal } from "@/lib/types";
+import { WalmartApiCatalogProvider } from "@/lib/walmart-api-provider";
 
-interface Env {
-  DEALS_CACHE?: KVNamespace;
+export const runtime = "nodejs";
+
+type CloudflareEnv = {
+  FINDS_DB?: D1Database;
   WALMART_API_BASE_URL?: string;
   WALMART_API_KEY?: string;
-}
+};
 
 const CACHE_TTL_SECONDS = 45 * 60;
 
@@ -26,7 +23,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function getCatalogProvider(env: Env): CatalogProvider {
+function getCatalogProvider(env: CloudflareEnv): CatalogProvider {
   const apiKey = env.WALMART_API_KEY?.trim();
   if (!apiKey) {
     return {
@@ -42,7 +39,7 @@ function getCatalogProvider(env: Env): CatalogProvider {
   });
 }
 
-export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
+export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const zipCode = searchParams.get("zip")?.trim() ?? "";
 
@@ -60,26 +57,41 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   }
 
   try {
+    const { env } = await getCloudflareContext({ async: true });
+    const cloudflareEnv = env as CloudflareEnv;
     const cacheKey = `deals:${zipCode}`;
-    const cachedProducts = env.DEALS_CACHE
-      ? await env.DEALS_CACHE.get<GamingDeal[]>(cacheKey, "json")
+    const now = Math.floor(Date.now() / 1000);
+    const cachedEntry = cloudflareEnv.FINDS_DB
+      ? await cloudflareEnv.FINDS_DB.prepare(
+          `SELECT products_json AS productsJson
+           FROM deal_search_cache
+           WHERE cache_key = ? AND expires_at > ?`,
+        )
+          .bind(cacheKey, now)
+          .first<{ productsJson: string }>()
       : null;
     let products: GamingDeal[];
     let cached = false;
 
-    if (cachedProducts) {
-      products = cachedProducts;
+    if (cachedEntry) {
+      products = JSON.parse(cachedEntry.productsJson) as GamingDeal[];
       cached = true;
     } else {
-      products = await getCatalogProvider(env).search(zipCode);
-      if (env.DEALS_CACHE) {
-        await env.DEALS_CACHE.put(cacheKey, JSON.stringify(products), {
-          expirationTtl: CACHE_TTL_SECONDS,
-        });
+      products = await getCatalogProvider(cloudflareEnv).search(zipCode);
+      if (cloudflareEnv.FINDS_DB) {
+        await cloudflareEnv.FINDS_DB.prepare(
+          `INSERT INTO deal_search_cache (cache_key, products_json, expires_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(cache_key) DO UPDATE SET
+             products_json = excluded.products_json,
+             expires_at = excluded.expires_at`,
+        )
+          .bind(cacheKey, JSON.stringify(products), now + CACHE_TTL_SECONDS)
+          .run();
       }
     }
 
-    const filteredProducts: GamingDeal[] = categories.length
+    const filteredProducts = categories.length
       ? products.filter((product) => categories.includes(product.category))
       : products;
 
@@ -96,4 +108,4 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
       502,
     );
   }
-};
+}

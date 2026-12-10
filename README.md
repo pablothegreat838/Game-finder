@@ -1,47 +1,76 @@
 # Lowkey Loot
 
-A mobile-friendly Next.js static frontend with Cloudflare Pages Functions for finding gaming deals by ZIP and sharing anonymous in-store finds. The built-in catalog and store availability are mock data—not live Walmart inventory.
+A mobile-friendly Next.js app running on Cloudflare Workers for finding gaming deals by ZIP and sharing anonymous in-store finds. The built-in catalog and store availability are mock data—not live Walmart inventory.
 
 ## Local development
 
-Install dependencies, create local bindings, then run Pages locally:
+Install dependencies and run the regular Next.js development server:
 
 ```bash
 npm install
-npx wrangler kv namespace create DEALS_CACHE
-npx wrangler d1 create lowkey-loot-reports
-npx wrangler r2 bucket create lowkey-loot-find-photos
+npm run dev
 ```
 
-Add the returned resources in the Cloudflare Pages dashboard under **Settings → Bindings**:
-
-- `DEALS_CACHE`: KV namespace
-- `FINDS_DB`: D1 database
-- `FIND_PHOTOS`: R2 bucket
-
-Create a local secret file and apply the D1 schema:
+For a full Cloudflare runtime preview, build the OpenNext worker and start Wrangler:
 
 ```bash
-cp .dev.vars.example .dev.vars
-npm run db:migrate:local
-npm run dev:pages
+npm run preview
 ```
 
-Open the local URL Wrangler prints. `npm run dev` alone serves Next.js but does not run the Pages Functions; use `npm run dev:pages` to test search and reports end-to-end.
+OpenNext loads local D1 and R2 bindings from Wrangler. Apply the schema to local D1 before exercising reports or cached searches:
 
-## Deploy to Cloudflare Pages
+```bash
+npm run db:migrate:local
+```
 
-This project uses a static Next.js export (`out/`) and Pages Functions in `functions/api/`, so the UI and API deploy together to one Pages project.
+## Deploy to Cloudflare Workers
 
-1. Create the KV namespace, D1 database, and R2 bucket using the commands above.
-2. Add `DEALS_CACHE`, `FINDS_DB`, and `FIND_PHOTOS` bindings in Pages project settings.
-3. Apply the D1 migration with `npm run db:migrate:remote`.
-4. In Pages project settings, add the secret `WALMART_API_KEY` for production and preview if you have a compatible data provider. Leave it unset to use mock products. Use separate preview bindings if you want previews isolated from production data.
-5. In **Settings → Builds & deployments → Build configuration**, set **Build command** to `npm run build` and **Build output directory** to `out`. The output directory is also declared in `wrangler.toml`.
+This project uses the official `@opennextjs/cloudflare` adapter. It is deployed as a Worker, not as a static `out/` export.
 
-The checked-in `wrangler.toml` configures the Pages build and runtime compatibility settings. Resource bindings are managed in the Cloudflare Pages dashboard and are not checked into this repository with placeholder IDs. `npm run pages:deploy` builds and uploads the Pages site directly with Wrangler.
+Create the Cloudflare resources before the first production deployment:
 
-If a deployment log says `No build command specified. Skipping build step.` followed by `Output directory "out" not found`, the Pages project's dashboard build command is blank. Set it to `npm run build` and retry; this is a Pages project setting, not a field supported by `wrangler.toml`.
+```bash
+npx wrangler login
+npx wrangler d1 create lowkey-loot-reports
+npx wrangler r2 bucket create lowkey-loot-find-photos
+npx wrangler r2 bucket create lowkey-loot-opennext-cache
+```
+
+Set the returned D1 UUID in the `FINDS_DB` entry in `wrangler.toml`:
+
+```toml
+[[d1_databases]]
+binding = "FINDS_DB"
+database_name = "lowkey-loot-reports"
+database_id = "<returned-d1-uuid>"
+migrations_dir = "migrations"
+```
+
+Apply the schema to production D1:
+
+```bash
+npm run db:migrate:remote
+```
+
+Add `WALMART_API_KEY` as a Worker secret if you have a compatible catalog provider:
+
+```bash
+npx wrangler secret put WALMART_API_KEY
+```
+
+Leave the key unset to use the built-in mock catalog.
+
+Build and deploy:
+
+```bash
+npm run deploy
+```
+
+`npm run deploy` runs the build and adapter deployment in sequence. For a local production preview, first apply local migrations, then run:
+
+```bash
+npm run preview
+```
 
 ## Features
 
@@ -50,7 +79,7 @@ If a deployment log says `No build command specified. Skipping build step.` foll
 - Deals from $0.50–$5.00 or explicitly marked clearance are included.
 - “Report a find” opens a validated modal for product name, price, UPC, store, and optional photo (up to 3 MB).
 - Recent reports are stored in D1 and shown on the homepage. Optional photos are stored in R2.
-- Search results are cached by ZIP in Workers KV for 45 minutes.
+- Search results are cached by ZIP in D1 for 45 minutes.
 
 ## Data layer
 
@@ -58,13 +87,14 @@ If a deployment log says `No build command specified. Skipping build step.` foll
 - `src/lib/mock-products.ts` contains 12 gaming-related sample deals and mock store availability.
 - `src/lib/catalog-provider.ts` defines the catalog adapter interface.
 - `src/lib/walmart-api-provider.ts` calls a configured external catalog endpoint, validates its response, and filters eligible items. No direct retailer scraping is used.
-- `functions/api/deals.ts` validates ZIP/category input, selects the API or mock provider, and caches unfiltered ZIP results in KV.
-- `functions/api/reports.ts` validates submissions, stores report data in D1 and optional photos in R2, and serves the latest reports.
+- `src/app/api/deals/route.ts` validates ZIP/category input, selects the API or mock provider, and caches unfiltered ZIP results in D1.
+- `src/app/api/reports/route.ts` validates submissions, stores report data in D1 and optional photos in R2, and serves the latest reports.
 - `migrations/0001_create_find_reports.sql` creates the D1 report table.
+- `migrations/0002_create_deal_search_cache.sql` creates the D1 ZIP-search cache.
 
 ## External catalog configuration
 
-Set `WALMART_API_BASE_URL` in `wrangler.toml` and add `WALMART_API_KEY` as a Cloudflare Pages Function secret. Keep the key server-side; never use a `NEXT_PUBLIC_` prefix.
+Set `WALMART_API_BASE_URL` in `wrangler.toml` and add `WALMART_API_KEY` as a Cloudflare Worker secret. Keep the key server-side; never use a `NEXT_PUBLIC_` prefix.
 
 The adapter sends `GET {WALMART_API_BASE_URL}/search?zip=10001` with `Authorization: Bearer <key>`. The provider must return JSON in this normalized shape:
 
@@ -98,4 +128,4 @@ The adapter sends `GET {WALMART_API_BASE_URL}/search?zip=10001` with `Authorizat
 
 ## Cloudflare notes
 
-Cloudflare Pages supports this Next.js frontend as a static export; the dynamic API functionality runs in Pages Functions. KV, D1, and R2 bindings must be created and configured before local preview or deployment. Local KV/D1 state is separate from production data. For details, see the [Cloudflare static Next.js guide](https://developers.cloudflare.com/pages/framework-guides/nextjs/deploy-a-static-nextjs-site/) and [Pages Functions bindings guide](https://developers.cloudflare.com/pages/functions/bindings/).
+Cloudflare Workers run this Next.js app through OpenNext. D1 stores community reports and ZIP-search cache entries; R2 stores optional photos and the OpenNext incremental cache. For details, see the [OpenNext Cloudflare guide](https://opennext.js.org/cloudflare) and [Cloudflare Workers bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/).
